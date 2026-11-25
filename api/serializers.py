@@ -1,3 +1,4 @@
+
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import User, Pet, MedicalRecord
@@ -196,6 +197,7 @@ class PetSerializer(serializers.ModelSerializer):
             'allergies',
             'medical_conditions',
             'current_medications',
+            'photo',
             'status',
             'created_date',
             'medical_records',
@@ -212,6 +214,26 @@ class PetSerializer(serializers.ModelSerializer):
         if value and value > timezone.localdate():
             raise serializers.ValidationError(
                 "Birth date cannot be in the future."
+            )
+
+        return value
+
+    def validate_photo(self, value):
+        max_size = 5 * 1024 * 1024
+
+        if value.size > max_size:
+            raise serializers.ValidationError(
+                'La fotografía supera los 5 MB permitidos.'
+            )
+
+        allowed_types = [
+            'image/jpeg',
+            'image/png',
+        ]
+
+        if getattr(value, 'content_type', None) not in allowed_types:
+            raise serializers.ValidationError(
+                'Solo se permiten imágenes JPEG o PNG.'
             )
 
         return value

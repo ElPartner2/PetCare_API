@@ -1,3 +1,4 @@
+
 import uuid
 
 from decimal import Decimal
@@ -56,7 +57,6 @@ class Pet(models.Model):
     )
     birth_date = models.DateField()
 
-    # Datos adicionales para el carnet digital
     sex = models.CharField(
         max_length=10,
         choices=SEX_CHOICES,
@@ -105,6 +105,13 @@ class Pet(models.Model):
         default=''
     )
 
+    # Fotografía de la mascota
+    photo = models.ImageField(
+        upload_to='pets/',
+        blank=True,
+        null=True
+    )
+
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
@@ -133,6 +140,23 @@ class Pet(models.Model):
             )
 
         super().delete(*args, **kwargs)
+
+
+class PetCardAccess(models.Model):
+    pet = models.OneToOneField(
+        Pet,
+        on_delete=models.CASCADE,
+        related_name='card_access'
+    )
+
+    token = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False
+    )
+
+    def __str__(self):
+        return f"Carnet de {self.pet.name}"
 
 
 class MedicalRecord(models.Model):
