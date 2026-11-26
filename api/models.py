@@ -154,6 +154,8 @@ class PetCardAccess(models.Model):
         unique=True,
         editable=False
     )
+    
+    share_contact = models.BooleanField(default=False)
 
     def __str__(self):
         return f"Carnet de {self.pet.name}"

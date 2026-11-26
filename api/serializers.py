@@ -248,3 +248,45 @@ class PetSerializer(serializers.ModelSerializer):
             many=True,
             context=self.context
         ).data
+
+
+class VeterinaryPetSerializer(serializers.ModelSerializer):
+    owner_name = serializers.SerializerMethodField()
+    owner_phone = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Pet
+        fields = [
+            'name',
+            'species',
+            'breed',
+            'sex',
+            'birth_date',
+            'weight',
+            'color',
+            'photo',
+            'distinctive_marks',
+            'allergies',
+            'medical_conditions',
+            'current_medications',
+            'observations',
+            'owner_name',
+            'owner_phone',
+        ]
+        read_only_fields = fields
+
+    def get_owner_name(self, obj):
+        if not self.context.get('share_contact', False):
+            return None
+
+        full_name = (
+            f"{obj.owner.first_name} {obj.owner.last_name}"
+        ).strip()
+
+        return full_name or obj.owner.username
+
+    def get_owner_phone(self, obj):
+        if not self.context.get('share_contact', False):
+            return None
+
+        return obj.owner.phone or None
