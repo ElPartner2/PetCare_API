@@ -91,3 +91,42 @@ Dependencies are listed in `requirements.txt` and include:
 - Medical records are archived instead of hard deleted. Soft deletion preserves the row, sets `is_deleted=True`, and records `elimination_date`.
 - Archived medical records are omitted from both medical-record endpoints and nested pet responses.
 - `booster_date`, when supplied, must be equal to or later than the record's effective `application_date` on create, full update, and partial update.
+
+## Integración con PetCare Mobile
+
+Esta API funciona como backend del proyecto PetCare desarrollado en React Native y Expo.
+
+Además del CRUD de mascotas, se implementaron:
+
+- Almacenamiento de fotografías con ImageField y Pillow.
+- Generación de identificadores únicos para carnets digitales.
+- Configuración de privacidad del contacto del propietario.
+- Renovación de identificadores QR.
+- Consulta veterinaria de solo lectura mediante un QR válido.
+
+Las fotografías se almacenan en `media/pets/` y sus rutas se relacionan con los registros de SQLite.
+
+### Endpoints del carnet
+
+- GET `/api/pets/{id}/carnet/`
+- PATCH `/api/pets/{id}/carnet/`
+- POST `/api/pets/{id}/renovar-carnet/`
+- GET `/api/carnets/{token}/`
+
+### Ejecución local con SQLite
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver 0.0.0.0:8000
+```
+
+Antes de iniciar Django deben configurarse `DATABASE_ENGINE`, `DATABASE_NAME`, `DJANGO_SECRET_KEY` y `DJANGO_ALLOWED_HOSTS` de acuerdo con el entorno.
+
+Para conservar los datos deben respaldarse tanto el archivo SQLite como la carpeta `media/`.
+
+```
+
+```
