@@ -13,14 +13,15 @@ También cuenta con funciones para el manejo de registros médicos, como vacunas
 
 ## Tecnologías utilizadas
 
-- Python
+- Python 3.13
 - Django 6.0.5
 - Django REST Framework
 - SimpleJWT
 - SQLite
 - Pillow
-- PostgreSQL (soporte opcional)
-- Docker (pendiente de actualización y validación)
+- Docker y Docker Compose
+- Gunicorn
+- NGINX
 
 ## Funcionalidades
 
@@ -28,8 +29,8 @@ También cuenta con funciones para el manejo de registros médicos, como vacunas
 - Inicio de sesión mediante JWT.
 - Registro, consulta, edición y eliminación de mascotas.
 - Almacenamiento de fotografías.
-- Administración de registros médicos.
-- Generación de carnets digitales.
+- Administración de registros médicos desde la API.
+- Generación de identificadores para carnets digitales.
 - Configuración de privacidad del carnet.
 - Renovación del identificador del código QR.
 - Consulta de información mediante el acceso veterinario.
@@ -44,9 +45,17 @@ El inicio de sesión se realiza mediante el nombre de usuario. Cada cuenta debe 
 
 ### Pet
 
-Almacena la información de las mascotas, como nombre, especie, raza, fecha de nacimiento, estado y propietario.
+Almacena la información de las mascotas, como nombre, especie, raza, fecha de nacimiento, peso, color, fotografía, estado y propietario.
 
 Cada mascota está relacionada con su propietario. No se permite eliminar mascotas activas o que tengan registros médicos asociados.
+
+### PetCardAccess
+
+Almacena el identificador único utilizado para generar el código QR de cada mascota.
+
+También permite controlar si el propietario desea compartir su nombre y teléfono.
+
+El identificador puede renovarse para que un código QR anterior deje de funcionar.
 
 ### MedicalRecord
 
@@ -54,17 +63,21 @@ Permite registrar vacunas, consultas, cirugías y desparasitaciones.
 
 Los registros médicos se archivan en lugar de eliminarse definitivamente, permitiendo conservar su información en la base de datos.
 
+Aunque el backend incluye este modelo, la aplicación móvil se concentra actualmente en la información principal de la mascota y su carnet digital.
+
 ## Requisitos
 
-Para ejecutar el proyecto de manera local se necesita:
+Para ejecutar el proyecto con Docker se necesita:
 
 - Ubuntu o WSL.
-- Python 3.12 o superior.
+- Docker.
+- Docker Compose.
 - Git.
-- pip.
 - Visual Studio Code (recomendado).
 
-## Instalación y ejecución
+También es posible ejecutar Django directamente desde un entorno virtual de Python, sin utilizar Docker.
+
+## Instalación y ejecución con Docker
 
 ### 1. Descargar el repositorio
 
@@ -75,26 +88,146 @@ git clone https://github.com/ElPartner2/PetCare_API.git
 cd PetCare_API
 ```
 
-### 2. Crear el entorno virtual
+### 2. Configurar las variables de entorno
+
+El proyecto utiliza un archivo `.env` para configurar Django y Docker Compose.
+
+Este archivo no está incluido en el repositorio porque contiene información privada. Su configuración se proporciona de manera separada.
+
+Las principales variables utilizadas son:
+
+- `API_PORT`: Puerto por el que se accede a la API.
+- `DEBUG`: Activa o desactiva el modo de desarrollo de Django.
+- `DJANGO_SECRET_KEY`: Clave privada utilizada por Django.
+- `DJANGO_ALLOWED_HOSTS`: Direcciones permitidas para acceder al servidor.
+- `CORS_ALLOWED_ORIGINS`: Orígenes permitidos para las peticiones desde navegadores.
+
+La configuración actual de Docker utiliza SQLite automáticamente, por lo que no es necesario instalar PostgreSQL.
+
+Antes de iniciar los contenedores, el archivo `.env` debe estar ubicado en la carpeta principal de PetCare_API, junto a `docker-compose.yml`.
+
+### 3. Construir e iniciar los contenedores
+
+Desde la carpeta PetCare_API:
+
+```bash
+docker compose up -d --build
+```
+
+Este comando construye la imagen de Django e inicia los servicios configurados.
+
+Durante el arranque se ejecutan las migraciones de la base de datos y se preparan los archivos estáticos.
+
+La configuración incluye dos contenedores:
+
+- `petcare-django`: Ejecuta Django REST Framework mediante Gunicorn.
+- `petcare-nginx`: Recibe las peticiones y permite consultar los archivos estáticos y las fotografías.
+
+### 4. Comprobar los contenedores
+
+```bash
+docker compose ps
+```
+
+El contenedor `petcare-django` debe aparecer como `healthy` y `petcare-nginx` debe estar ejecutándose.
+
+Para consultar los registros:
+
+```bash
+docker compose logs --tail=80 django-web
+docker compose logs --tail=80 nginx
+```
+
+### 5. Comprobar las migraciones
+
+```bash
+docker compose exec django-web python manage.py showmigrations api
+```
+
+Las migraciones aplicadas aparecen marcadas con `[X]`.
+
+Para comprobar que Django no presenta errores de configuración:
+
+```bash
+docker compose exec django-web python manage.py check
+```
+
+### 6. Acceder a la API
+
+De manera predeterminada, la API está disponible en:
+
+http://localhost:8000
+
+Para comprobar que el servidor responde, se puede consultar:
+
+http://localhost:8000/api/pets/
+
+Si aparece una respuesta `401 Unauthorized`, significa que la API está funcionando, pero requiere autenticación.
+
+### 7. Detener y reiniciar los contenedores
+
+Para detener los servicios:
+
+```bash
+docker compose down
+```
+
+Para iniciarlos nuevamente:
+
+```bash
+docker compose up -d
+```
+
+No es necesario reconstruir la imagen cada vez que se inicia el proyecto.
+
+No se debe utilizar `docker compose down -v` sin realizar un respaldo, porque ese comando elimina los volúmenes utilizados para almacenar los datos.
+
+## Almacenamiento de datos
+
+PetCare API utiliza SQLite para almacenar la información de usuarios, mascotas y carnets digitales.
+
+En Docker, la base de datos se encuentra en:
+
+```text
+/app/data/db.sqlite3
+```
+
+Las fotografías se almacenan en:
+
+```text
+/app/media/pets/
+```
+
+Para conservar la información se utilizan volúmenes de Docker:
+
+- `sqlite_data`: Base de datos SQLite.
+- `media_data`: Fotografías de las mascotas.
+- `static_data`: Archivos estáticos de Django.
+
+Estos volúmenes permiten mantener los datos al detener o recrear los contenedores, siempre que no se eliminen.
+
+Para trasladar el proyecto a otro equipo o servidor es necesario respaldar la base de datos y las fotografías, ya que estos archivos no se incluyen en GitHub.
+
+## Ejecución sin Docker
+
+También se puede ejecutar la API directamente desde Ubuntu.
+
+### 1. Crear el entorno virtual
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### 3. Instalar las dependencias
+### 2. Instalar las dependencias
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-Las dependencias del proyecto se encuentran en el archivo `requirements.txt`.
+### 3. Configurar Django
 
-### 4. Configurar las variables de entorno
-
-Durante el desarrollo se utiliza SQLite, por lo que no es necesario instalar PostgreSQL.
-
-Desde la terminal de Ubuntu, configurar las siguientes variables:
+Para utilizar SQLite de manera local:
 
 ```bash
 export DATABASE_ENGINE=django.db.backends.sqlite3
@@ -104,44 +237,25 @@ export DJANGO_SECRET_KEY="TU_CLAVE_LOCAL"
 export DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1,IP_WINDOWS"
 ```
 
-Reemplazar `TU_CLAVE_LOCAL` por una clave privada de desarrollo e `IP_WINDOWS` por la dirección IPv4 de Windows si se necesita acceder desde otro dispositivo.
+Reemplazar `TU_CLAVE_LOCAL` por una clave privada de desarrollo e `IP_WINDOWS` por la dirección IPv4 de Windows cuando se necesite acceder desde otro dispositivo.
 
-Estas variables deben configurarse en la misma terminal donde se ejecutará Django. Actualmente, `manage.py` no carga automáticamente un archivo `.env`.
+Estas variables deben configurarse en la misma terminal donde se ejecutará Django. El comando `manage.py` no carga automáticamente el archivo `.env`.
 
-El proyecto también permite utilizar PostgreSQL mediante las siguientes variables:
-
-- `DATABASE_ENGINE`
-- `DATABASE_NAME`
-- `DATABASE_USERNAME`
-- `DATABASE_PASSWORD`
-- `DATABASE_HOST`
-- `DATABASE_PORT`
-
-### 5. Preparar la base de datos
+### 4. Preparar la base de datos
 
 ```bash
 python manage.py migrate
 ```
 
-Este comando crea o actualiza las tablas necesarias para el funcionamiento de la API.
-
-### 6. Iniciar el servidor
+### 5. Iniciar el servidor
 
 ```bash
 python manage.py runserver 0.0.0.0:8000
 ```
 
-La API estará disponible localmente en:
+No se debe iniciar este servidor en el puerto 8000 si Docker ya está utilizando ese mismo puerto.
 
-http://localhost:8000
-
-Para comprobar que el servidor responde, se puede consultar:
-
-http://localhost:8000/api/pets/
-
-Si la respuesta es `401 Unauthorized`, significa que la API está respondiendo, pero requiere autenticación.
-
-## Endpoints
+Para trabajar sin Docker es recomendable detener primero los contenedores.
 
 ## Endpoints
 
@@ -158,15 +272,15 @@ Si la respuesta es `401 Unauthorized`, significa que la API está respondiendo, 
 - `POST /api/pets/` - Registrar mascota.
 - `GET /api/pets/{id}/` - Consultar mascota.
 - `PUT /api/pets/{id}/` - Actualizar mascota.
-- `PATCH /api/pets/{id}/` - Actualizar datos específicos.
-- `DELETE /api/pets/{id}/` - Eliminar mascota.
+- `PATCH /api/pets/{id}/` - Actualizar datos específicos o fotografía.
+- `DELETE /api/pets/{id}/` - Eliminar mascota cuando esté permitido.
 
 ### Carnet digital
 
-- `GET /api/pets/{id}/carnet/` - Consultar carnet.
-- `PATCH /api/pets/{id}/carnet/` - Modificar privacidad.
+- `GET /api/pets/{id}/carnet/` - Consultar el identificador del carnet.
+- `PATCH /api/pets/{id}/carnet/` - Modificar la privacidad del contacto.
 - `POST /api/pets/{id}/renovar-carnet/` - Renovar código QR.
-- `GET /api/carnets/{token}/` - Consultar información mediante QR.
+- `GET /api/carnets/{token}/` - Consultar información mediante un QR válido.
 
 ### Registros médicos
 
@@ -185,7 +299,9 @@ Para consultar los registros de una mascota en particular:
 
 La API utiliza JWT para controlar el acceso a la información de los usuarios.
 
-Al iniciar sesión se obtiene un token de acceso y un token de renovación. Para realizar peticiones que requieren autenticación, se debe incluir el token de acceso en el encabezado de la petición:
+Al iniciar sesión se obtiene un token de acceso y un token de renovación.
+
+Para realizar peticiones que requieren autenticación, se debe incluir el token de acceso en el encabezado:
 
 ```http
 Authorization: Bearer TOKEN_DE_ACCESO
@@ -195,7 +311,9 @@ El registro de usuarios es público y no inicia sesión automáticamente.
 
 Cada propietario únicamente puede consultar y administrar sus propias mascotas y registros médicos.
 
-El acceso veterinario mediante código QR permite consultar solamente la información autorizada por el propietario, sin posibilidad de modificarla.
+El acceso veterinario mediante código QR permite consultar información de la mascota sin modificarla.
+
+Este acceso funciona mediante el identificador del carnet y no representa una autenticación profesional del veterinario.
 
 ## Códigos de respuesta
 
@@ -205,8 +323,9 @@ El acceso veterinario mediante código QR permite consultar solamente la informa
 - `400 Bad Request`: Datos incorrectos o no válidos.
 - `401 Unauthorized`: Autenticación requerida o token inválido.
 - `403 Forbidden`: Acceso no permitido.
-- `404 Not Found`: Registro no encontrado.
+- `404 Not Found`: Registro no encontrado o carnet inválido.
 - `409 Conflict`: No se puede eliminar el registro.
+- `429 Too Many Requests`: Se superó el límite de consultas permitido.
 
 ## Manejo de fotografías
 
@@ -216,81 +335,100 @@ Las fotografías de las mascotas se almacenan en la carpeta:
 media/pets/
 ```
 
-Sus rutas se guardan en la base de datos. Para el manejo de imágenes se utiliza `ImageField` de Django junto con la biblioteca Pillow.
+Sus rutas se guardan en SQLite.
+
+Para el manejo de imágenes se utiliza `ImageField` de Django junto con la biblioteca Pillow.
+
+Las fotografías se reciben desde la aplicación móvil mediante peticiones `PATCH` con `FormData`.
+
+En Docker, NGINX se encarga de servir los archivos multimedia y los archivos estáticos de Django.
 
 ## Reglas de funcionamiento
 
 - Cada propietario tiene acceso únicamente a sus propias mascotas.
 - No se permite eliminar mascotas activas.
-- No se permite eliminar mascotas con registros médicos asociados, aunque estos se encuentren archivados.
-- Los registros médicos archivados no aparecen en las consultas ni en las respuestas de las mascotas.
+- No se permite eliminar mascotas con registros médicos asociados, aunque se encuentren archivados.
+- Los registros médicos archivados no aparecen en las consultas.
 - La fecha de refuerzo de una vacuna no puede ser anterior a su fecha de aplicación.
-- El acceso veterinario mediante QR es de solo lectura.
-- El propietario puede configurar la información que comparte mediante el carnet digital.
-- El propietario puede renovar el identificador de su carnet.
+- Cada mascota tiene un identificador único para su carnet digital.
+- El acceso mediante QR es de solo lectura.
+- El propietario puede autorizar o desactivar la visualización de su nombre y teléfono.
+- El propietario puede renovar el identificador del carnet para invalidar el QR anterior.
 
 ## Integración con PetCare Mobile
 
 Esta API funciona como backend de la aplicación móvil PetCare, desarrollada con React Native y Expo.
 
-Para establecer la conexión, se debe crear el archivo `.env.local` en la carpeta principal del proyecto móvil y configurar la dirección del servidor.
+Durante el desarrollo, la API se ejecuta desde Ubuntu WSL y la aplicación móvil desde Windows mediante Expo Go.
+
+Para establecer la conexión, se debe crear el archivo `.env.local` en la carpeta principal del proyecto móvil:
 
 ```env
 EXPO_PUBLIC_API_URL=http://IP_WINDOWS:8001
 ```
 
-Esta dirección corresponde al entorno de desarrollo con Windows y Ubuntu WSL, utilizando una redirección del puerto 8001 de Windows al puerto 8000 de Django.
+La dirección corresponde a la IP de Windows y al puerto utilizado para acceder al servidor de Ubuntu.
 
-Los pasos para configurar la conexión y ejecutar la aplicación móvil se encuentran en su repositorio:
+Cuando Django se ejecuta en Docker, NGINX recibe las peticiones en el puerto 8000 de Ubuntu.
+
+En el entorno utilizado para el desarrollo, Windows redirige su puerto 8001 hacia el puerto 8000 de Ubuntu WSL.
+
+La dirección IP puede cambiar dependiendo de la red utilizada.
+
+Las instrucciones para configurar la conexión y ejecutar la aplicación móvil se encuentran en:
 
 https://github.com/Mictte/PetCare
 
-## Docker
-
-El proyecto contempla el uso de Docker para facilitar la ejecución de la API y su publicación en un servidor.
-
-Actualmente, la API se ejecuta de manera local mediante un entorno virtual de Python y SQLite.
-
-Queda pendiente actualizar la configuración de Docker, generar la imagen con los últimos cambios y comprobar su funcionamiento.
-
-También se deberá verificar que la base de datos y las fotografías se conserven al reiniciar o recrear el contenedor.
-
 ## Pruebas
 
-Para ejecutar las pruebas automáticas de la API:
+Para ejecutar las pruebas automáticas de Django dentro de Docker:
 
 ```bash
-python manage.py test api
+docker compose exec django-web python manage.py test api
 ```
 
-También se pueden realizar peticiones mediante Postman para comprobar el funcionamiento de los endpoints.
+En la última comprobación se ejecutaron 28 pruebas automáticas y todas finalizaron correctamente.
 
-Las pruebas de integración con la aplicación móvil se realizan desde Expo Go.
+También se comprobó:
+
+- La construcción de la imagen Docker.
+- El funcionamiento de Django con Gunicorn.
+- El inicio de NGINX.
+- La aplicación de las migraciones.
+- La respuesta `401 Unauthorized` de un endpoint protegido.
+- La respuesta `200 OK` de los archivos estáticos.
+- La conexión de la API con la aplicación móvil.
+
+Las pruebas de integración de las pantallas, cámara y códigos QR se realizan desde Expo Go.
+
+Las pruebas finales de los endpoints mediante Postman se realizarán al terminar el proyecto.
 
 ## Notas
 
-- No subir archivos `.env`, contraseñas, claves privadas ni tokens a GitHub.
-- Mantener la misma clave secreta durante el desarrollo.
-- La dirección IP local puede cambiar al reiniciar el equipo o cambiar de red.
-- Para conservar la información se debe respaldar el archivo `db.sqlite3`.
-- Para conservar las fotografías se debe respaldar la carpeta `media/`.
-- La conexión HTTP local y el modo DEBUG se utilizan únicamente durante el desarrollo.
-- Para publicar la API en un servidor se requiere configurar HTTPS y almacenamiento persistente.
+- No subir archivos `.env`, contraseñas ni claves privadas a GitHub.
+- El archivo `.env` se proporciona de manera privada a quien configure el servidor.
+- No compartir tokens JWT ni identificadores QR de mascotas reales.
+- Conservar respaldos de SQLite y las fotografías.
+- No eliminar los volúmenes de Docker sin realizar un respaldo.
+- La dirección IP local puede cambiar al reiniciar Windows o cambiar de red.
+- El uso de HTTP sin cifrado se limita al entorno de desarrollo.
+- Para publicar la API se requiere configurar HTTPS y proteger adecuadamente el acceso a las fotografías.
 
 ## Estado del proyecto
 
-PetCare API se encuentra en desarrollo como parte del proyecto final de la materia Desarrollo de Apps Móviles.
+PetCare API cuenta actualmente con las funciones principales necesarias para el registro de usuarios, la administración de mascotas, las fotografías y los carnets digitales.
 
-Actualmente cuenta con las funciones necesarias para el registro de usuarios, la administración de mascotas, el almacenamiento de fotografías y la consulta de carnets digitales.
+También se implementó la consulta veterinaria mediante código QR y la configuración de privacidad del carnet.
+
+La API se ejecutó correctamente utilizando Docker, Gunicorn, NGINX y SQLite. Se comprobó el funcionamiento de los contenedores, las migraciones y las pruebas automáticas.
 
 ### Pendientes
 
-- Actualizar la configuración de Docker.
-- Generar y validar la imagen de Docker.
-- Verificar la persistencia de la base de datos y las fotografías dentro del entorno de Docker.
 - Realizar las pruebas finales de integración.
-- Revisar la seguridad de la API.
-- Publicar el backend en un servidor.
+- Completar las pruebas de endpoints en Postman.
+- Revisar la seguridad para el despliegue.
+- Configurar HTTPS y proteger los archivos multimedia.
+- Publicar el backend en el servidor definitivo.
 
 ## Integrantes
 
