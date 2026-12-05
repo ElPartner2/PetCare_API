@@ -61,9 +61,18 @@ El identificador puede renovarse para que un código QR anterior deje de funcion
 
 Permite registrar vacunas, consultas, cirugías y desparasitaciones.
 
-Los registros médicos se archivan en lugar de eliminarse definitivamente, permitiendo conservar su información en la base de datos.
+La fecha de aplicación puede registrarse y modificarse,
+permitiendo guardar vacunas aplicadas anteriormente.
 
-Aunque el backend incluye este modelo, la aplicación móvil se concentra actualmente en la información principal de la mascota y su carnet digital.
+Si no se proporciona una fecha de aplicación, se utiliza
+automáticamente la fecha actual.
+
+Los registros médicos se archivan en lugar de eliminarse
+definitivamente, permitiendo conservar su información
+en la base de datos.
+
+La aplicación móvil utiliza este modelo para el historial
+de vacunas de cada mascota.
 
 ## Requisitos
 
@@ -182,31 +191,22 @@ No es necesario reconstruir la imagen cada vez que se inicia el proyecto.
 
 No se debe utilizar `docker compose down -v` sin realizar un respaldo, porque ese comando elimina los volúmenes utilizados para almacenar los datos.
 
-## Almacenamiento de datos
+## Actualización de la API
 
-PetCare API utiliza SQLite para almacenar la información de usuarios, mascotas y carnets digitales.
+Si el repositorio ya se encuentra instalado en el servidor,
+se puede actualizar mediante los siguientes comandos:
 
-En Docker, la base de datos se encuentra en:
-
-```text
-/app/data/db.sqlite3
+```bash
+git pull origin main
+docker compose up -d --build
+docker compose ps
 ```
 
-Las fotografías se almacenan en:
+Los datos existentes se conservan mientras se mantengan
+los volúmenes de Docker.
 
-```text
-/app/media/pets/
-```
-
-Para conservar la información se utilizan volúmenes de Docker:
-
-- `sqlite_data`: Base de datos SQLite.
-- `media_data`: Fotografías de las mascotas.
-- `static_data`: Archivos estáticos de Django.
-
-Estos volúmenes permiten mantener los datos al detener o recrear los contenedores, siempre que no se eliminen.
-
-Para trasladar el proyecto a otro equipo o servidor es necesario respaldar la base de datos y las fotografías, ya que estos archivos no se incluyen en GitHub.
+Se recomienda realizar un respaldo de la base de datos
+y las fotografías antes de actualizar el servidor.
 
 ## Ejecución sin Docker
 
@@ -354,6 +354,8 @@ En Docker, NGINX se encarga de servir los archivos multimedia y los archivos est
 - El acceso mediante QR es de solo lectura.
 - El propietario puede autorizar o desactivar la visualización de su nombre y teléfono.
 - El propietario puede renovar el identificador del carnet para invalidar el QR anterior.
+- La fecha de aplicación puede registrarse y modificarse.
+- No se permiten fechas de aplicación futuras.
 
 ## Integración con PetCare Mobile
 
@@ -384,24 +386,34 @@ https://github.com/Mictte/PetCare
 Para ejecutar las pruebas automáticas de Django dentro de Docker:
 
 ```bash
-docker compose exec django-web python manage.py test api
+docker compose exec django-web python manage.py test -v 2
 ```
 
-En la última comprobación se ejecutaron 28 pruebas automáticas y todas finalizaron correctamente.
+En la última comprobación se ejecutaron 30 pruebas
+automáticas y todas finalizaron correctamente.
 
-También se comprobó:
+Las pruebas incluyen:
 
-- La construcción de la imagen Docker.
-- El funcionamiento de Django con Gunicorn.
-- El inicio de NGINX.
-- La aplicación de las migraciones.
-- La respuesta `401 Unauthorized` de un endpoint protegido.
-- La respuesta `200 OK` de los archivos estáticos.
-- La conexión de la API con la aplicación móvil.
+- Registro de usuarios.
+- Autenticación JWT.
+- Gestión de mascotas.
+- Restricciones de acceso y eliminación.
+- Carnet digital y privacidad.
+- Renovación del código QR.
+- Gestión y archivado de registros médicos.
+- Registro y modificación de fechas de aplicación.
+- Validación de fechas de vacunación.
 
-Las pruebas de integración de las pantallas, cámara y códigos QR se realizan desde Expo Go.
+También se realizaron pruebas mediante Postman para
+comprobar el funcionamiento de los endpoints.
 
-Las pruebas finales de los endpoints mediante Postman se realizarán al terminar el proyecto.
+Los últimos cambios se comprobaron en la API local,
+validando el registro de vacunas con fechas anteriores,
+la modificación de la fecha de aplicación y el rechazo
+de fechas futuras.
+
+Las pruebas de integración de las pantallas, cámara
+y códigos QR se realizan desde Expo Go.
 
 ## Notas
 
@@ -416,19 +428,34 @@ Las pruebas finales de los endpoints mediante Postman se realizarán al terminar
 
 ## Estado del proyecto
 
-PetCare API cuenta actualmente con las funciones principales necesarias para el registro de usuarios, la administración de mascotas, las fotografías y los carnets digitales.
+PetCare API cuenta con las funciones necesarias para
+el registro de usuarios, la administración de mascotas,
+las fotografías, los carnets digitales y el historial
+de vacunas.
 
-También se implementó la consulta veterinaria mediante código QR y la configuración de privacidad del carnet.
+Se implementó la consulta veterinaria mediante código QR
+y la configuración de privacidad del carnet.
 
-La API se ejecutó correctamente utilizando Docker, Gunicorn, NGINX y SQLite. Se comprobó el funcionamiento de los contenedores, las migraciones y las pruebas automáticas.
+La API permite registrar y modificar las fechas de
+aplicación de las vacunas, incluyendo fechas anteriores.
+
+El proyecto se ejecutó correctamente utilizando Docker,
+Gunicorn, NGINX y SQLite.
+
+Se comprobó el funcionamiento de los contenedores,
+las migraciones y las 30 pruebas automatizadas de Django,
+además de las pruebas de endpoints mediante Postman.
+
+La API se encuentra publicada en:
+
+https://petcare.vkinf-software.com
 
 ### Pendientes
 
-- Realizar las pruebas finales de integración.
-- Completar las pruebas de endpoints en Postman.
-- Revisar la seguridad para el despliegue.
-- Configurar HTTPS y proteger los archivos multimedia.
-- Publicar el backend en el servidor definitivo.
+- Actualizar el despliegue con los últimos cambios.
+- Completar las pruebas de integración del historial
+  de vacunas en la aplicación móvil.
+- Revisar la protección de los archivos multimedia.
 
 ## Integrantes
 

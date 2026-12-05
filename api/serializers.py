@@ -142,9 +142,16 @@ class MedicalRecordSerializer(serializers.ModelSerializer):
         ]
 
         read_only_fields = [
-            'id',
-            'application_date'
+            'id'
         ]
+
+    def validate_application_date(self, value):
+        if value > timezone.now():
+            raise serializers.ValidationError(
+                'Application date cannot be in the future.'
+            )
+
+        return value
 
     def validate(self, attrs):
         attrs = super().validate(attrs)

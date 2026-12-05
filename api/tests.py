@@ -265,9 +265,14 @@ class PetAPITests(APITestCase):
 
 
 class MedicalRecordAPITests(APITestCase):
-    def test_patch_updates_editable_fields_but_not_application_date(self):
+    def test_patch_updates_editable_fields_and_application_date(self):
         application_date = timezone.now() - timedelta(days=2)
-        record = self.create_record(application_date=application_date)
+
+        record = self.create_record(
+            application_date=application_date
+        )
+
+        new_application_date = timezone.now() - timedelta(days=30)
         booster_date = timezone.now() + timedelta(days=30)
 
         response = self.client.patch(
@@ -276,18 +281,103 @@ class MedicalRecordAPITests(APITestCase):
                 'type_record': 'vaccination',
                 'description': 'Updated through patch',
                 'booster_date': booster_date.isoformat(),
-                'application_date': (timezone.now() + timedelta(days=10)).isoformat(),
+                'application_date': new_application_date.isoformat(),
             },
             format='json',
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
         record.refresh_from_db()
+
         self.assertEqual(record.type_record, 'vaccination')
-        self.assertEqual(record.description, 'Updated through patch')
-        self.assertEqual(record.application_date, application_date)
+
+        self.assertEqual(
+            record.description,
+            'Updated through patch'
+        )
+
+        self.assertEqual(
+            record.application_date,
+            new_application_date
+        )
+
         self.assertEqual(record.booster_date, booster_date)
 
+    def test_create_record_with_past_application_date(self):
+        pet = self.create_pet()
+
+        application_date = timezone.now() - timedelta(days=180)
+        booster_date = application_date + timedelta(days=365)
+
+        response = self.client.post(
+            '/api/medical-records/',
+            {
+                'pet': str(pet.id),
+                'type_record': 'vaccination',
+                'description': 'Rabies vaccine',
+                'application_date': application_date.isoformat(),
+                'booster_date': booster_date.isoformat(),
+            },
+            format='json',
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
+
+        record = MedicalRecord.objects.get(
+            id=response.data['id']
+        )
+
+        self.assertEqual(
+            record.application_date,
+            application_date
+        )
+
+        self.assertEqual(record.booster_date, booster_date)
+
+    def test_future_application_date_is_rejected(self):
+        pet = self.create_pet()
+        record = self.create_record(pet=pet)
+
+        future_date = timezone.now() + timedelta(days=10)
+
+        post_response = self.client.post(
+            '/api/medical-records/',
+            {
+                'pet': str(pet.id),
+                'type_record': 'vaccination',
+                'description': 'Invalid application date',
+                'application_date': future_date.isoformat(),
+            },
+            format='json',
+        )
+
+        patch_response = self.client.patch(
+            f'/api/medical-records/{record.id}/',
+            {
+                'application_date': future_date.isoformat(),
+            },
+            format='json',
+        )
+
+        self.assertEqual(
+            post_response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.assertEqual(
+            patch_response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.assertIn('application_date', post_response.data)
+        self.assertIn('application_date', patch_response.data)
     def test_record_cannot_be_reassigned_to_foreign_pet(self):
         record = self.create_record()
         foreign_pet = self.create_pet(owner=self.other_user)
